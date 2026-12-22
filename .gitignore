@@ -1,6 +1,9 @@
 # Mai pubblicare: possono contenere dati personali, seriali o file del gioco
 *.dmp
 *.log
+re6vr_trace.txt
+re6vr_early.txt
+re6vr_crash.txt
 crash_reports/
 stereo_pipeline_cache.bin*
 steam_appid.txt

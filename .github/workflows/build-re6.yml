@@ -1,0 +1,98 @@
+name: Compila Resident Evil 6 VR
+on:
+  push:
+    branches: ['re6-re6vr-port']
+    paths: ['games/resident-evil-6/re6vr/**', 'games/resident-evil-6/config/**', '.github/workflows/build-re6.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scarica le librerie e controlla le impronte
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force deps | Out-Null
+          $items = @(
+            @('openxr.zip', 'https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/release-1.1.63/openxr_loader_windows-1.1.63.zip', '01c631aeabbfe0879540f77ef833416c532a20746285b494630160c23588b771'),
+            @('minhook.zip', 'https://github.com/TsudaKageyu/minhook/releases/download/v1.3.4/MinHook_134_lib.zip', '8dba3053104942b72208330395f9107910d306eb89263b3f2b3d0747a40c92ac'),
+            @('minhook-LICENSE.txt', 'https://raw.githubusercontent.com/TsudaKageyu/minhook/v1.3.4/LICENSE.txt', 'd5c2224982b0b95a16b098a561335fa93f3eaf4d0aa964b7843edb986df78dc8'))
+          foreach ($i in $items) {
+            Invoke-WebRequest $i[1] -OutFile "deps/$($i[0])"
+            $h = (Get-FileHash "deps/$($i[0])" -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne $i[2]) { throw "Impronta errata per $($i[0]): $h" }
+          }
+          Expand-Archive deps/openxr.zip deps/openxr
+          Expand-Archive deps/minhook.zip deps/minhook
+          Get-ChildItem deps -Recurse -File | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          $inc = (Get-ChildItem deps/openxr -Recurse -Filter openxr.h | Select-Object -First 1).Directory.Parent.FullName
+          $dll = (Get-ChildItem deps/openxr -Recurse -Filter openxr_loader.dll | Where-Object FullName -match '\\(Win32|x86)\\' | Where-Object FullName -notmatch 'uwp' | Select-Object -First 1).FullName
+          $lic = (Get-ChildItem deps/openxr -Recurse -File | Where-Object Name -match '^(LICENSE|COPYING)' | Select-Object -First 1).FullName
+          if (-not $inc -or -not $dll) { throw 'OpenXR incompleto' }
+          "OXR_INC=$inc" >> $env:GITHUB_ENV
+          "OXR_DLL=$dll" >> $env:GITHUB_ENV
+          "OXR_LIC=$lic" >> $env:GITHUB_ENV
+      - name: Compila d3d9.dll a 32 bit
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
+          set SRC=%GITHUB_WORKSPACE%\games\resident-evil-6\re6vr\src
+          set MH=%GITHUB_WORKSPACE%\deps\minhook
+          mkdir build && cd build
+          cl /nologo /c /MP /O2 /MT /W3 /EHsc /std:c++17 /utf-8 /D_CRT_SECURE_NO_WARNINGS /DWIN32_LEAN_AND_MEAN /DNOMINMAX /I"%SRC%" /I"%OXR_INC%" /I"%MH%\include" "%SRC%\*.cpp" || exit /b 1
+          link /nologo /DLL /OUT:d3d9.dll /DEF:"%SRC%\d3d9.def" /IMPLIB:d3d9.lib *.obj user32.lib gdi32.lib dxgi.lib d3d11.lib d3dcompiler.lib "%MH%\lib\libMinHook.x86.lib" || exit /b 1
+          dumpbin /nologo /headers d3d9.dll | findstr /c:"machine (x86)" || exit /b 1
+          dumpbin /nologo /exports /dependents d3d9.dll
+      - name: Prova di caricamento in un processo a 32 bit
+        shell: pwsh
+        run: |
+          Copy-Item $env:OXR_DLL build/openxr_loader.dll
+          $env:RE6VR_NO_XR = '1'
+          $t = @'
+          $ErrorActionPreference = 'Stop'
+          if ([IntPtr]::Size -ne 4) { throw 'non a 32 bit' }
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class K {
+            [DllImport("kernel32", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr LoadLibraryW(string p);
+            [DllImport("kernel32", CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr h, string n);
+          }
+          "@
+          foreach ($x in @('openxr_loader.dll','xrCreateInstance'), @('d3d9.dll','Direct3DCreate9')) {
+            $h = [K]::LoadLibraryW((Resolve-Path "build/$($x[0])").Path)
+            if ($h -eq [IntPtr]::Zero) { throw "caricamento fallito: $($x[0])" }
+            if ([K]::GetProcAddress($h, $x[1]) -eq [IntPtr]::Zero) { throw "manca $($x[1])" }
+            "OK $($x[0])"
+          }
+          '@
+          ($t -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n" | Set-Content build/test.ps1
+          & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File build/test.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Content build/re6vr.log
+      - name: Crea il pacchetto e lo salva in questo ramo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $g = 'games/resident-evil-6'
+          New-Item -ItemType Directory -Force pkg/licenze, $g/dist | Out-Null
+          Copy-Item build/d3d9.dll, build/openxr_loader.dll pkg/
+          Copy-Item $g/config/* pkg/ -Recurse
+          Copy-Item $g/README.md pkg/LEGGIMI-RE6VR.md
+          Copy-Item $g/re6vr/LICENSE pkg/licenze/re6vr-LICENSE.txt
+          Copy-Item deps/minhook-LICENSE.txt pkg/licenze/
+          if ($env:OXR_LIC) { Copy-Item $env:OXR_LIC pkg/licenze/openxr-loader-LICENSE.txt }
+          else { Invoke-WebRequest 'https://raw.githubusercontent.com/KhronosGroup/OpenXR-SDK-Source/release-1.1.63/LICENSE' -OutFile pkg/licenze/openxr-loader-LICENSE.txt }
+          Compress-Archive pkg/* $g/dist/re6-vr-sperimentale.zip -Force
+          $f = Get-ChildItem pkg -Recurse -File
+          $lines = $f | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $([IO.Path]::GetRelativePath((Resolve-Path pkg).Path, $_.FullName).Replace('\','/'))" }
+          $lines += "$((Get-FileHash $g/dist/re6-vr-sperimentale.zip).Hash.ToLower())  re6-vr-sperimentale.zip"
+          ($lines -join "`n") + "`n" | Set-Content $g/dist/SHA256SUMS -NoNewline
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add $g/dist
+          git commit -m "Compila Resident Evil 6 VR da $($env:GITHUB_SHA.Substring(0,7))"
+          git push origin "HEAD:$env:GITHUB_REF_NAME"
