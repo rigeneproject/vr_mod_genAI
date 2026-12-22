@@ -1,0 +1,13 @@
+# Mai pubblicare: possono contenere dati personali, seriali o file del gioco
+*.dmp
+*.log
+crash_reports/
+stereo_pipeline_cache.bin*
+steam_appid.txt
+steam_appid.created
+debug_log.flag
+processi.csv
+monitor-dati/
+GraphicOptions.JSON*
+WindowInfo.JSON*
+BigFile_PC.*

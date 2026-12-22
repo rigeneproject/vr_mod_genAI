@@ -1,0 +1,32 @@
+name: Release Detroit VR
+on:
+  push:
+    tags: ['detroit-vr-v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verifica impronte e crea il pacchetto
+        run: |
+          cd games/detroit-become-human
+          sha256sum --check --strict SHA256SUMS
+          mkdir -p out/pkg
+          cp -r DETROIT_VR_MOD out/pkg/
+          cp README.md out/pkg/GUIDA-QUEST3.md
+          cp PROCEDURA.md SHA256SUMS out/pkg/
+          cd out/pkg
+          zip -r "../${GITHUB_REF_NAME}.zip" .
+          cd ..
+          sha256sum "${GITHUB_REF_NAME}.zip" > "${GITHUB_REF_NAME}.zip.sha256"
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd games/detroit-become-human
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Detroit: Become Human VR per Quest 3 - ${GITHUB_REF_NAME#detroit-vr-}" \
+            --notes-file RELEASE_NOTES.md \
+            "out/${GITHUB_REF_NAME}.zip" "out/${GITHUB_REF_NAME}.zip.sha256"
