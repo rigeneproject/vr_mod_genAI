@@ -1,6 +1,6 @@
 # Resident Evil 6 VR per Quest 3 (sperimentale)
 
-> **Compilata, ma non ancora provata nel gioco.** Non è una release.
+> **Prima prova riuscita solo in parte**: schermo virtuale funzionante su Quest 3, tracciamento della testa non ancora verificato. Non è una release.
 
 Adattamento di [re6vr](https://github.com/pingguocheng/re6vr) (licenza MIT, commit `557a457`) all'eseguibile Steam `BH6.exe` 1.0.6.165.
 

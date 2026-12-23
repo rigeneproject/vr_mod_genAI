@@ -90,6 +90,15 @@ void init(HMODULE self_module) {
                 }
             }
         }
+        // vr_mod_genAI port: make a relative directory absolute NOW, against the proxy's own folder.
+        // RE6 changes its working directory after this point, so a relative path that opened the log
+        // here silently failed for every marker file read later (first run of 2026-12-23).
+        const bool rooted = dir[0] == L'\\' || (dir[0] && dir[1] == L':');
+        if (dir[0] && !rooted && module_dir[0]) {
+            wchar_t absolute[MAX_PATH] = L"";
+            _snwprintf_s(absolute, MAX_PATH, _TRUNCATE, L"%s%s", module_dir, dir);
+            wcscpy_s(dir, absolute);
+        }
         if (dir[0] && GetFileAttributesW(dir) != INVALID_FILE_ATTRIBUTES) {
             _snwprintf_s(g_path, MAX_PATH, _TRUNCATE, L"%sre6vr.log", dir);
         } else if (dir[0] && dir[0] != L'\\' && module_dir[0]) {

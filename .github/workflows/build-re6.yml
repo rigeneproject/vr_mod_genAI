@@ -52,6 +52,7 @@ jobs:
         run: |
           Copy-Item $env:OXR_DLL build/openxr_loader.dll
           $env:RE6VR_NO_XR = '1'
+          Copy-Item games/resident-evil-6/config/* build/ -Recurse
           $t = @'
           $ErrorActionPreference = 'Stop'
           if ([IntPtr]::Size -ne 4) { throw 'non a 32 bit' }
@@ -62,8 +63,10 @@ jobs:
             [DllImport("kernel32", CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr h, string n);
           }
           "@
+          $b = (Resolve-Path build).Path
+          Set-Location $b; [Environment]::CurrentDirectory = $b
           foreach ($x in @('openxr_loader.dll','xrCreateInstance'), @('d3d9.dll','Direct3DCreate9')) {
-            $h = [K]::LoadLibraryW((Resolve-Path "build/$($x[0])").Path)
+            $h = [K]::LoadLibraryW("$b\$($x[0])")
             if ($h -eq [IntPtr]::Zero) { throw "caricamento fallito: $($x[0])" }
             if ([K]::GetProcAddress($h, $x[1]) -eq [IntPtr]::Zero) { throw "manca $($x[1])" }
             "OK $($x[0])"
@@ -72,7 +75,10 @@ jobs:
           ($t -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n" | Set-Content build/test.ps1
           & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File build/test.ps1
           if ($LASTEXITCODE) { exit 1 }
-          Get-Content build/re6vr.log
+          Get-Content build/re6vr/re6vr.log
+          # Il percorso deve essere assoluto: RE6 cambia cartella di lavoro dopo l'avvio
+          $atteso = "log $((Resolve-Path build).Path)\re6vr\re6vr.log"
+          if (-not (Select-String -Path build/re6vr/re6vr.log -SimpleMatch $atteso -Quiet)) { throw "percorso del log non assoluto, atteso: $atteso" }
       - name: Crea il pacchetto e lo salva in questo ramo
         shell: pwsh
         run: |

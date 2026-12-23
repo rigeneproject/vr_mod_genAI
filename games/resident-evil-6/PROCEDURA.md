@@ -25,3 +25,9 @@ Sono esclusi gli strumenti di ricerca, il proxy `dinput8` e i programmi di prova
 ## Compilazione
 
 `.github/workflows/build-re6.yml` scarica OpenXR 1.1.63 e MinHook 1.3.4 controllandone l'impronta, compila a 32 bit, prova il caricamento della DLL e salva il pacchetto in `dist/`.
+
+## Prima prova (23/12/2026, Quest 3 con Virtual Desktop)
+
+- Schermo virtuale funzionante a 1920×1080, 72 FPS per buona parte della prova con cali fino a circa 45.
+- Tracciamento della testa mai attivato: il percorso relativo delle impostazioni non era più valido dopo che il gioco cambia cartella di lavoro. Ora `log.cpp` lo rende assoluto all'avvio e la compilazione lo verifica.
+- Due avvii terminati con errore `0xC0000409` in `VirtualDesktop.LibOVRRT32_1.dll`. Causa non ancora accertata.
