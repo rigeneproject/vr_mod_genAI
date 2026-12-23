@@ -16,6 +16,7 @@
 
 #include "d3d9_min.h"
 #include "log.h"
+#include "frame_timing.h"
 #include "matrix_probe.h"
 #include "view_probe.h"
 #include "cam_steer.h"
@@ -392,11 +393,16 @@ HRESULT STDMETHODCALLTYPE hooked_Present(IDirect3DDevice9 *dev, const RECT *src,
     }
 
     if (!g_no_xr) {
+        const double t0 = re6vr::frame_timing::now_ms();
         g_bridge->submit(dev);
+        re6vr::frame_timing::add_submit(re6vr::frame_timing::now_ms() - t0);
     }
 
     // The saved original runs the real present; no trampoline involved.
+    const double present_t0 = re6vr::frame_timing::now_ms();
     HRESULT hr = g_original_present(dev, src, dst, window, dirty);
+    re6vr::frame_timing::add_present(re6vr::frame_timing::now_ms() - present_t0);
+    re6vr::frame_timing::frame_done();
 
     // A fullscreen D3D9 game loses its device during start-up (resolution and
     // window-style changes) and recovers through Reset. While that is happening

@@ -34,6 +34,7 @@
 #include "d3d9_min.h"
 #include "cam_steer.h"      // cam_steer_live_fov_deg: the fov the camera is really rendering with
 #include "log.h"
+#include "frame_timing.h"
 #include "matrix_probe.h"
 #include "mem_scan.h"
 #include "screenshot.h"
@@ -4960,6 +4961,8 @@ void OpenXrBridge::release_surfaces() {
 }
 
 void OpenXrBridge::on_end_scene(IDirect3DDevice9 *d3d9_device) {
+    // Counted before any early return, so the per-frame count stays right while VR is paused.
+    const bool last_scene = frame_timing::scene_should_copy();
     if (state_ != XrState::Ready || !impl_) return;
     if (!prepared_ && !try_create_pending()) return;
     if (device_lost_) return;   // the game is mid-reset; leave its objects alone
@@ -5014,7 +5017,11 @@ void OpenXrBridge::on_end_scene(IDirect3DDevice9 *d3d9_device) {
             }
         }
     }
-    if (src) impl_->copy_backbuffer(d3d9_device, src);
+    if (src && last_scene) {
+        const double t0 = frame_timing::now_ms();
+        impl_->copy_backbuffer(d3d9_device, src);
+        frame_timing::add_copy(frame_timing::now_ms() - t0);
+    }
     if (rt) rt->lpVtbl->Release(rt);
     if (back) back->lpVtbl->Release(back);
 }
@@ -5137,7 +5144,10 @@ bool OpenXrBridge::submit(IDirect3DDevice9 *d3d9_device) {
     // --- frame loop ---
     XrFrameState frame_state = {XR_TYPE_FRAME_STATE};
     XrFrameWaitInfo frame_wait = {XR_TYPE_FRAME_WAIT_INFO};
-    if (XR_FAILED(impl_->pfn_wait_frame(impl_->session, &frame_wait, &frame_state))) return false;
+    const double wait_t0 = frame_timing::now_ms();
+    const XrResult waited = impl_->pfn_wait_frame(impl_->session, &frame_wait, &frame_state);
+    frame_timing::add_wait(frame_timing::now_ms() - wait_t0);
+    if (XR_FAILED(waited)) return false;
     impl_->last_display_time = frame_state.predictedDisplayTime;
 
     XrFrameBeginInfo begin_info = {XR_TYPE_FRAME_BEGIN_INFO};

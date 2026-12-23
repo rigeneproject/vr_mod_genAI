@@ -31,3 +31,10 @@ Sono esclusi gli strumenti di ricerca, il proxy `dinput8` e i programmi di prova
 - Schermo virtuale funzionante a 1920×1080, 72 FPS per buona parte della prova con cali fino a circa 45.
 - Tracciamento della testa mai attivato: il percorso relativo delle impostazioni non era più valido dopo che il gioco cambia cartella di lavoro. Ora `log.cpp` lo rende assoluto all'avvio e la compilazione lo verifica.
 - Due avvii terminati con errore `0xC0000409` in `VirtualDesktop.LibOVRRT32_1.dll`. Causa non ancora accertata.
+
+## Seconda prova (23/12/2026)
+
+- Tracciamento della testa attivo in orizzontale e verticale; `F9` ricentra.
+- Circa 39 FPS in gioco, con GPU al 26% e thread più carico al 71% di un core: il limite non è la potenza del PC.
+- La mod copiava l'immagine due volte per fotogramma (3,7 ms ciascuna), perché RE6 chiude due scene per fotogramma. `frame_timing.h` copia ora solo l'ultima e scrive nel log quanto durano gioco, copia, attesa del visore e presentazione. Effetto sugli FPS da misurare.
+- Errore `0xC0000409` in `VirtualDesktop.LibOVRRT32_1.dll` in tutte e tre le sessioni, probabilmente alla chiusura.
